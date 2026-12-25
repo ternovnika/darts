@@ -37,28 +37,107 @@ $('teams').innerHTML='<div class="row"><h2>Счёт команд</h2><button cla
 $('history').innerHTML='<div class="row"><h2>История ходов</h2><button class="link" onclick="undo()" '+(!k?'disabled':'')+'>↶ Отменить ход</button></div>'+(k?game.h.slice().reverse().map((x,r)=>'<div class="row log"><span><small>'+(k-r)+' · '+esc(t[x.i][0])+'</small> '+esc(t[x.i][1][x.j])+'</span><small>'+x.a.join(' + ')+'</small><b>+'+x.n+'</b></div>').join(''):'<p class="muted">Здесь появятся результаты первого хода.</p>')
 $('voice').innerHTML='<svg viewBox="0 0 24 24"><path d="M3 9H7L12 5V19L7 15H3Z '+(game.v?'M16 8Q20 12 16 16M19 5Q26 12 19 19':'M16 9L22 15M16 15L22 9')+'"/></svg><span>Диктор</span>'
 mode(quick);save()}
-function mode(q){clearTimeout(amountTimer);quick=q;shots=[];mult=1;$('notice').textContent='';document.querySelectorAll('.tabs button').forEach((b,i)=>b.className=i==+q?'on':'')
+function mode(q){announced=null;clearTimeout(amountTimer);quick=q;shots=[];mult=1;$('notice').textContent='';document.querySelectorAll('.tabs button').forEach((b,i)=>b.className=i==+q?'on':'')
 $('entry').innerHTML=q?'<input id="amount" type="number" inputmode="numeric" min="0" max="'+60*game.darts+'" placeholder="0–'+60*game.darts+'" oninput="update();previewAmount()" onkeydown="if(event.key===\'Enter\')finish()"><small>Введите сумму за ход, включая промахи.</small>':'<div class="grid" id="slots"></div><div class="grid" id="mul">'+['×1','×2','×3'].map((m,i)=>'<button onclick="mult='+(i+1)+';update()">'+m+'</button>').join('')+'</div><div class="grid keys">'+Array.from({length:20},(_,i)=>'<button onclick="hit('+(i+1)+')">'+(i+1)+'</button>').join('')+'<button onclick="hit(25)">25</button><button onclick="hit(50)">50</button><button class="wide" onclick="hit(0)">Промах</button><button aria-label="Стереть бросок" onclick="shots.pop();update()">⌫</button></div>';update()}
-let amountTimer,previousLine=''
+let amountTimer,announced=null
+const memes={
+0:'Это фиаско, братан!',
+1:'Могло быть и лучше.',
+2:'Двойка. Завтра с родителями!',
+3:'Три богатыря. Где остальные?',
+4:'Четыре. Садись, хорошо.',
+5:'Баллов Гриффиндору!',
+6:'Шестёрка. Козырная?',
+7:'Бонд. Джеймс Бонд.',
+8:'Бесконечность на боку.',
+9:'Ё, почти десятка!',
+10:'Десять из десяти. Без вопросов!',
+11:'Две палочки. Твикс!',
+12:'Стулья есть. А где деньги?',
+13:'Чёртова дюжина. Совпадение? Не думаю!',
+14:'Паспорт получил, теперь можно!',
+15:'Пятнашки! Теперь собери по порядку.',
+16:'Шестнадцать бит. Сега!',
+17:'А где остальные мгновения весны?',
+18:'Теперь официально можно!',
+19:'До двадцатки один шаг. Шажочек!',
+20:'Обычная двадцатка. А где турбо?',
+21:'Очко! В казино бы так.',
+22:'Два гуся. Оба в деле!',
+23:'Джордан, ты ли это?',
+24:'Сутки напролёт. Без выходных!',
+25:'Опять двадцать пять!',
+27:'Три в кубе. Математика, сынок!',
+28:'Февраль одобряет.',
+29:'Февраль в високосный год.',
+32:'Во все тридцать два!',
+33:'Богатыри выходят на замену!',
+36:'А где ещё шесть десятых?',
+37:'Кажется, у нас температура.',
+38:'Попугаев! В попугаях я длиннее.',
+40:'Градус растёт!',
+42:'Братуха!',
+45:'Баба ягодка опять!',
+47:'Агент сорок семь. Цель устранена.',
+49:'Семью семь. Таблицу помним!',
+50:'Полтинник! Размен найдётся?',
+51:'Зона пятьдесят один. Нас заметили!',
+52:'Да здравствует Санкт-Петербург!',
+54:'Новосибирск на связи!',
+55:'Две пятёрки. Дневник на стол!',
+60:'Минута славы пошла!',
+64:'Целый стак. Крафтим дальше!',
+66:'Выполнить приказ шестьдесят шесть!',
+67:'six seven',
+69:'Найс!',
+73:'Шелдон одобряет!',
+77:'Москва, приём!',
+80:'Вокруг света за столько дней!',
+90:'Лихие вернулись!',
+99:'А сотка была так близко!',
+100:'Соточка! Это база.',
+101:'Далматинцев пересчитали. Все на месте!',
+110:'На сто десять процентов!',
+111:'Три палочки. Связь отличная!',
+123:'По порядку рассчитайсь!',
+144:'Герца! Как же плавно!',
+150:'Полторы сотни. Остановите его!',
+170:'Большая рыба! Тащи подсак!',
+180:'Максимум за три! Вот это да!'
+}
 function meme(n){
-const lines=n===0?['Это фиаско, братан!','А дротик вышел из чата.','Потрачено. Попробуем ещё раз!']:
-n===50?['В яблочко! Вот это поворот!','В самый центр! Хорош, хорош!']:
-n===60||n>=100?['А что, так можно было?','Остановите его, он слишком хорош!','Это база. Это знать надо!','Как тебе такое, Илон Маск?']:
-n<6?['Ну, допустим, засчитаем.','Могло быть и хуже. Наверное.','Ничего не понятно, но очень интересно.']:
-['Совпадение? Не думаю!','Моё почтение, господа!','Пацан к успеху шёл!','Вот это я понимаю, контент!','Нормально делай, нормально будет!','Это мы удачно зашли!','Красивое. Мне нравится!','Плюс вайб, минус один дротик!']
-const pool=lines.filter(x=>x!==previousLine)
-return previousLine=pool[Math.floor(Math.random()*pool.length)]}
-function repeatScore(n){say(n+'! '+(game.style===2?meme(n):''),game.v,game.style,true)}
-function previewAmount(){clearTimeout(amountTimer);amountTimer=setTimeout(()=>{if(quick&&!$('finish').disabled&&!modal.open)repeatScore(+$('amount').value)},800)}
+if(Object.hasOwn(memes,n))return memes[n]
+const next=Math.ceil(n/10)*10,diff=next-n
+if(n>180&&n===game.darts*60)return 'Идеальный ход! Вызывайте судью!'
+if(n%100===0)return 'Сразу сотнями? Вот это размах!'
+if(diff===1)return 'До '+next+' всего одно очко!'
+if(diff===2)return 'Ещё два, и было бы '+next+'!'
+if(n%10===1)return 'План в '+(n-1)+' перевыполнен!'
+if(n%10===0)return 'Круглая сумма. Упакуйте с собой!'
+if(n%11===0&&n<100)return 'Цифры задвоились. У всех так?'
+if(n%5===0)return 'Без сдачи, пожалуйста!'
+if(n%3===0&&n<=60)return 'Трижды по '+n/3+'. Красиво!'
+if(n%3===0&&n<=180&&game.darts===3)return 'В среднем по '+n/3+'. На троих хватит!'
+if(n>180)return 'Счёт уже космический. Хьюстон, приём!'
+if(n>=150)return 'С таким счётом пора на чемпионат!'
+if(n>100)return 'Сотня и ещё '+(n-100)+' сверху!'
+return 'До сотни осталось '+(100-n)+'. Дожимаем!'
+}
+function scoreLine(n){
+if(game.style!==2)return n+'!'
+return n===67?memes[67]:n+'! '+meme(n)}
+function repeatScore(n){announced=game.v&&game.style===2?n:null;say(scoreLine(n),game.v,game.style,true)}
+
+function previewAmount(){announced=null;clearTimeout(amountTimer);amountTimer=setTimeout(()=>{if(quick&&!$('finish').disabled&&!modal.open)repeatScore(+$('amount').value)},800)}
 function hit(n){if(shots.length<game.darts){shots.push(n<=20?n*mult:n);repeatScore(shots.at(-1))}mult=1;update()}
 function update(){let n=quick?Number($('amount').value):sum(shots);$('total').textContent='Сумма · '+n;$('finish').disabled=quick?!$('amount').value||!Number.isInteger(n)||n<0||n>60*game.darts:shots.length!==game.darts
 if(!quick){$('slots').style.gridTemplateColumns='repeat('+Math.min(game.darts,3)+',1fr)';$('slots').innerHTML=Array.from({length:game.darts},(_,i)=>i).map(i=>'<div class="slot '+(shots.length===i?'next':'')+'"><small>Бросок '+(i+1)+'</small>'+(shots[i]??'–')+'</div>').join('');Array.from($('mul').children).forEach((b,i)=>b.className=mult===i+1?'on':'')}}
-function finish(){if($('finish').disabled)return;let {i,j}=turn(),n=quick?+$('amount').value:sum(shots);delete game.pick;game.h.push({i,j,n,a:quick?[]:shots});render();say('За ход — '+n+'! Счёт команды — '+score(i)+'! '+(game.style===2?meme(n):''),game.v,game.style,true)}
+function finish(){if($('finish').disabled)return;let {i,j}=turn(),n=quick?+$('amount').value:sum(shots);let intro=game.style===2?(announced===n&&(quick||shots.length===1)?'':scoreLine(n)+' '):'За ход — '+n+'! ';delete game.pick;game.h.push({i,j,n,a:quick?[]:shots});render();say(intro+'Счёт команды — '+score(i)+'!',game.v,game.style,true)}
 function undo(){syn?.cancel();let x=game.h.pop();game.pick=x?{i:x.i,j:x.j}:null;render()}
 const voices=()=>syn?.getVoices().filter(v=>/^ru/i.test(v.lang))||[]
 function say(s,v,style=game.style,queue=false){if(!v)return;let list=voices(),voice=list.find(x=>x.name===v)||list.find(x=>/pavel|dmitr|maxim|yuri|павел|дмитр|александр|филипп|^alexander/i.test(x.name))||list[0]
 function fail(){$('notice').textContent='Озвучка недоступна. Проверьте русский голос в настройках устройства.'}
-if(!syn)return fail();if(!queue)syn.cancel();let u=new SpeechSynthesisUtterance(s);u.lang='ru-RU';if(voice)u.voice=voice;u.pitch=styles[style][1];u.rate=styles[style][2];u.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))fail()};pauseForVoice(u);syn.speak(u)}
+if(!syn)return fail();if(!queue)syn.cancel();let u=new SpeechSynthesisUtterance(s.replace('six seven','сикс сэвэн!'));u.lang='ru-RU';if(voice)u.voice=voice;u.pitch=styles[style][1];u.rate=styles[style][2];u.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))fail()};pauseForVoice(u);syn.speak(u)}
 const modal=$('modal')
 function openBox(title,body){clearTimeout(amountTimer);stopListening();modal.innerHTML='<div class="row"><h2>'+title+'</h2><button onclick="modal.close()">✕</button></div>'+body;modal.showModal()}
 function sound(){openBox('Диктор','<label>Стиль диктора<select id="styleChoice">'+styles.map(([name],i)=>'<option value="'+i+'" '+(game.style===i?'selected':'')+'>'+name+'</option>').join('')+'</select></label><label>Русский голос<select id="choice"><option value="auto">Авто · предпочтительно мужской</option>'+voices().map(v=>'<option>'+esc(v.name)+'</option>').join('')+'<option value="">Выключить</option></select></label><small>Третий стиль добавляет мем к каждому результату. Тембр зависит от выбранного голоса устройства. Для онлайн-голосов нужен интернет.</small><br><br><button onclick="testVoice()">▶ Проверить голос</button><button class="lime" onclick="setVoice()">Сохранить</button>');$('choice').value=game.v;if($('choice').selectedIndex<0)$('choice').value='auto'}
@@ -102,7 +181,7 @@ for(let n=1;n<=720;n++){let k=n%100;words.set(((['','сто ','двести ','�
 function dictate(raw){
 let s=raw.trim().toLowerCase().replace(/[.,!?]+$/,'').replace(/\s+/g,' ').replace(/ очк(о|а|ов)$/,'')
 if(s==='завершить ход'||s==='конец хода'){if($('finish').disabled)return hint('Сначала введите результат хода.');finish();return}
-if(s==='отмена'){if(quick)$('amount').value='';else shots.pop();update();hint('Последний ввод удалён');return}
+if(s==='отмена'){announced=null;clearTimeout(amountTimer);if(quick)$('amount').value='';else shots.pop();update();hint('Последний ввод удалён');return}
 let factor=1;if(!quick&&/^(удвоение|утроение) /.test(s)){factor=s.startsWith('уд')?2:3;s=s.split(' ').slice(1).join(' ')}
 let n=/^\d{1,3}$/.test(s)?Number(s):words.get(s)
 if(n==null||n>60*game.darts)return hint('Не распознано число. Повторите ввод.')
@@ -114,4 +193,5 @@ hint('Записано '+n+'. '+($('finish').disabled?'Назовите след
 
 voices();render();listen();if(location.protocol!=='file:'&&navigator.serviceWorker)navigator.serviceWorker.register('sw.js')
 </script></html>
+
 
